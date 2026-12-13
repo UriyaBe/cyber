@@ -90,7 +90,7 @@ function startOnlineGame() {
     isOnlineGame = true; // מפעיל את מצב האונליין במשחק
 
     // פתיחת חיבור (WebSocket) מול כתובת ה-IP של המחשב שמריץ את הפייתון בפורט 8765
-    ws = new WebSocket('ws://192.168.1.153:8765');
+    ws = new WebSocket('wss://web-production-ee27c2f8.up.railway.app');
 
     // פונקציה שמופעלת אוטומטית בכל פעם ששרת הפייתון שולח הודעה לדפדפן שלנו
     ws.onmessage = function (event) {
