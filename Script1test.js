@@ -89,19 +89,53 @@ function quickStartAI() {
 function startOnlineGame() {
     isOnlineGame = true; // מפעיל את מצב האונליין במשחק
 
-    // פתיחת חיבור (WebSocket) מול כתובת ה-IP של המחשב שמריץ את הפייתון בפורט 8765
+    // הצגת הודעת התחברות מיד בלחיצה, בזמן שהשרת ב-Railway מתעורר משינה
+    document.getElementById("startdiv").innerHTML = `
+        <div style="font-size: 30px; color: var(--brass-soft); font-family: var(--display);">
+            Connecting to server...
+        </div>
+        <div style="font-size: 18px; color: var(--ivory); opacity: 0.8; margin-top: 12px;">
+            Waking up the server, this may take a few seconds
+        </div>
+    `;
+
+    // פתיחת חיבור (WebSocket) מול שרת הפייתון ב-Railway
     ws = new WebSocket('wss://web-production-ee27c2f8.up.railway.app');
+
+    // אם החיבור נכשל (אין אינטרנט או שהשרת לא הספיק להתעורר)
+    ws.onerror = function () {
+        const startDiv = document.getElementById("startdiv");
+        if (startDiv) {
+            startDiv.innerHTML = `
+                <div style="font-size: 28px; color: var(--danger); font-family: var(--display);">
+                    Connection failed
+                </div>
+                <button class="startbutton" onclick="startOnlineGame()">Try again</button>
+            `;
+        }
+    };
 
     // פונקציה שמופעלת אוטומטית בכל פעם ששרת הפייתון שולח הודעה לדפדפן שלנו
     ws.onmessage = function (event) {
         // המרת הודעת הטקסט (JSON) שהגיעה מהפייתון לאובייקט ש-JavaScript יודע לקרוא
         const data = JSON.parse(event.data);
 
+        // אם השרת החזיר שגיאה (למשל כשהחדר כבר מלא ב-2 שחקנים)
+        if (data.type === 'error') {
+            document.getElementById("startdiv").innerHTML = `
+                <div style="font-size: 28px; color: var(--danger); font-family: var(--display);">
+                    ${data.message}
+                </div>
+                <button class="startbutton" onclick="startOnlineGame()">Try again</button>
+            `;
+            return;
+        }
+
         // כשמתחברים לשרת ומקבלים ממנו את הצבע שלנו ('white' או 'black')
         if (data.type === 'init') {
             myColor = data.color; // שמירת הצבע שקיבלנו מהשרת
             // הצגת הודעת המתנה על המסך עד שהשחקן השני יתחבר
-            document.getElementById("startdiv").innerHTML = `<div style="font-size: 30px; color: white; text-align: center; margin-top: 20%; font-family: Arial;">Connected as ${myColor}. Waiting for opponent...</div>`;
+            document.getElementById("startdiv").innerHTML = `<div style="font-size: 30px; color: var(--ivory); text-align: center; font-family: var(--display);">Connected as ${myColor}. Waiting for opponent...</div>`;
         }
 
         // כשהשרת מודיע ששני השחקנים מחוברים ואפשר להתחיל את המשחק
