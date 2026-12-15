@@ -1015,6 +1015,268 @@ function executePath(path, index) {
 
     movePiece(fromRow, fromCol, move.toRow, move.toCol);
 
+
+
+
+    // ===================== התחברות, הרשמה, אורח וחיבור לשרת =====================
+// הקובץ נטען אחרי Script1test.js ומשתמש במשתנים ובפונקציות שלו (ws, board, displayBoard...).
+// הפונקציות chooseMode ו-startOnlineGame כאן מחליפות את אלה שב-Script1test.js.
+
+var SERVER_URL = 'wss://web-production-ee27c2f8.up.railway.app';
+var myUsername = null;    // שם המשתמש שלי (לאורח: Guest_1234)
+var isGuestUser = false;  // האם אני אורח
+
+// מונע הזרקת HTML דרך שמות (שם שמגיע מהשרת מוצג בתוך innerHTML)
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// מציג תוכן במסך ההתחלה (אם המסך עדיין קיים)
+function showInStartDiv(html) {
+    const startDiv = document.getElementById("startdiv");
+    if (startDiv) startDiv.innerHTML = html;
+}
+
+// שולח הודעה לשרת. מחזיר false אם אין חיבור פתוח
+function sendToServer(obj) {
+    if (ws && ws.readyState === 1) { // 1 = החיבור פתוח
+        ws.send(JSON.stringify(obj));
+        return true;
+    }
+    return false;
+}
+
+// מציג הודעה על הלוח (למשל "היריב עזב") ומסיים את המשחק
+function showBoardMessage(text) {
+    const boardElement = document.getElementById('board');
+    gameOver = true;
+    boardElement.classList = ('boardwin');
+    boardElement.textContent = text;
+    topbody.innerHTML = "";
+    rightbody.innerHTML = "";
+    divturn.remove();
+    const skipBtn = document.getElementById('skipEatBtn');
+    if (skipBtn) skipBtn.style.display = 'none';
+}
+
+// ---------------------------------------------------------------------
+// חיבור לשרת ומסך ההתחברות
+// ---------------------------------------------------------------------
+
+// נקראת בלחיצה על "Play now" ובכל פעם שצריך להתחבר מחדש
+function showAuth() {
+    if (ws && ws.readyState === 1) { renderAuthForm(); return; } // כבר מחובר לשרת
+    if (ws && ws.readyState === 0) return;                       // באמצע התחברות
+    connectToServer();
+}
+
+function connectToServer() {
+    // השרת ב-Railway יכול להיות "ישן", אז מסבירים למשתמש למה זה לוקח זמן
+    showInStartDiv(`
+        <div style="font-size: 30px; color: var(--brass-soft); font-family: var(--display);">Connecting to server...</div>
+        <div style="font-size: 18px; color: var(--ivory); opacity: 0.8; margin-top: 12px;">Waking up the server, this may take a few seconds</div>
+    `);
+    ws = new WebSocket(SERVER_URL);
+    ws.onopen = renderAuthForm;
+    ws.onclose = handleServerClose;
+    ws.onmessage = handleServerMessage;
+}
+
+function renderAuthForm() {
+    showInStartDiv(`
+        <div class="mode-container">
+            <div class="mode-title">welcome!</div>
+            <div class="auth-box">
+                <input class="start" type="text" id="authUser" placeholder="username" maxlength="16" autocomplete="username">
+                <input class="start" type="password" id="authPass" placeholder="password" maxlength="72" autocomplete="current-password"
+                       onkeydown="if (event.key === 'Enter') submitAuth('login')">
+                <div id="authMsg" class="auth-msg"></div>
+                <button class="c" onclick="submitAuth('login')">Log in</button>
+                <button class="c" style="margin-top: 14px;" onclick="submitAuth('register')">Register</button>
+                <button class="c" style="margin-top: 14px;" onclick="playAsGuest()">Continue as guest</button>
+            </div>
+        </div>
+    `);
+}
+
+function setAuthMessage(text, isError) {
+    const box = document.getElementById("authMsg");
+    if (!box) return;
+    box.textContent = text;
+    box.style.color = isError ? 'var(--danger)' : 'var(--ivory)';
+}
+
+// type הוא 'login' או 'register'
+function submitAuth(type) {
+    const username = document.getElementById("authUser").value.trim();
+    const password = document.getElementById("authPass").value;
+    if (username === "" || password === "") {
+        setAuthMessage("Enter a username and a password", true);
+        return;
+    }
+    setAuthMessage("Please wait...", false);
+    if (!sendToServer({ type: type, username: username, password: password })) {
+        showAuth(); // אין חיבור - מתחברים מחדש
+    }
+}
+
+function playAsGuest() {
+    if (!sendToServer({ type: 'guest' })) showAuth();
+}
+
+function logout() {
+    if (ws) {
+        ws.onclose = null; // סגירה מכוונת - לא להציג הודעת שגיאה
+        ws.close();
+    }
+    ws = null;
+    myUsername = null;
+    isGuestUser = false;
+    isOnlineGame = false;
+    myColor = null;
+    showAuth();
+}
+
+// ---------------------------------------------------------------------
+// תפריט בחירת מצב משחק (מחליף את chooseMode של Script1test.js)
+// ---------------------------------------------------------------------
+function chooseMode() {
+    if (!myUsername) { showAuth(); return; } // לא מחוברים - חוזרים למסך ההתחברות
+    isOnlineGame = false;
+    myColor = null;
+    const who = isGuestUser
+        ? `Playing as ${escapeHtml(myUsername)} (guest)`
+        : `Signed in as ${escapeHtml(myUsername)}`;
+    const v = `<div class="mode-container" id="modeDiv">
+        <div class="mode-title">choose mode!</div>
+        <div class="whoami">${who}</div>
+        <div class="mode-buttons">
+            <button class="mode-btn friend-btn" onclick="showPlayerName()">play local friend!</button>
+            <button class="mode-btn ai-btn" onclick="playerVScomputerNAME()">play against computer!</button>
+            <button class="mode-btn" style="background-color:#f39c12;" onclick="startOnlineGame()">play ONLINE!</button>
+        </div>
+        <button class="c" style="margin-top: 14px;" onclick="logout()">Log out</button>
+    </div>`;
+    showInStartDiv(v);
+}
+
+// ---------------------------------------------------------------------
+// משחק אונליין (מחליף את startOnlineGame של Script1test.js)
+// ---------------------------------------------------------------------
+function startOnlineGame() {
+    if (!ws || ws.readyState !== 1) { showAuth(); return; }
+    isOnlineGame = true;
+    showInStartDiv(`<div style="font-size: 30px; color: var(--ivory); text-align: center; font-family: var(--display);">Joining...</div>`);
+    sendToServer({ type: 'join' }); // השרת יענה עם init, ואחר כך עם start כששני השחקנים בחדר
+}
+
+// ביטול ההמתנה ליריב וחזרה לתפריט
+function cancelOnline() {
+    sendToServer({ type: 'leave' });
+    isOnlineGame = false;
+    myColor = null;
+    chooseMode();
+}
+
+// ---------------------------------------------------------------------
+// הודעות שמגיעות מהשרת
+// ---------------------------------------------------------------------
+function handleServerMessage(event) {
+    let data;
+    try {
+        data = JSON.parse(event.data);
+    } catch (e) {
+        return;
+    }
+
+    // התחברות הצליחה (רשום או אורח)
+    if (data.type === 'auth_ok') {
+        myUsername = data.username;
+        isGuestUser = data.guest;
+        chooseMode();
+    }
+
+    // התחברות / הרשמה נכשלה
+    else if (data.type === 'auth_error') {
+        setAuthMessage(data.message, true);
+    }
+
+    // שגיאה מהשרת (למשל החדר מלא)
+    else if (data.type === 'error') {
+        showInStartDiv(`
+            <div style="font-size: 28px; color: var(--danger); font-family: var(--display);">${escapeHtml(data.message)}</div>
+            <button class="startbutton" onclick="startOnlineGame()">Try again</button>
+            <button class="c" style="margin-top: 14px;" onclick="cancelOnline()">Back</button>
+        `);
+    }
+
+    // השרת נתן לנו צבע - מחכים ליריב
+    else if (data.type === 'init') {
+        myColor = data.color;
+        showInStartDiv(`
+            <div style="font-size: 30px; color: var(--ivory); text-align: center; font-family: var(--display);">Connected as ${myColor}. Waiting for opponent...</div>
+            <button class="c" style="margin-top: 14px;" onclick="cancelOnline()">Cancel</button>
+        `);
+    }
+
+    // שני השחקנים בחדר - מתחילים
+    else if (data.type === 'start') {
+        document.getElementById("startdiv").remove();
+        document.getElementById("container").style.visibility = 'visible';
+        if (myColor === 'white') {
+            playername = myUsername + " (You)";
+            playername2 = data.opponent;
+        } else {
+            playername = data.opponent;
+            playername2 = myUsername + " (You)";
+        }
+        divturn.innerHTML = playername + "'s turn";
+        displayBoard();
+    }
+
+    // היריב עשה מהלך
+    else if (data.type === 'move') {
+        if (data.isEat) {
+            board[data.eatRow][data.eatCol] = 1; // מחיקת הכלי שנאכל
+        }
+        // הכתרה של כלי היריב
+        if (board[data.fromRow][data.fromCol] === 2 && data.toRow === 0) {
+            board[data.fromRow][data.fromCol] = 4;
+        }
+        if (board[data.fromRow][data.fromCol] === 3 && data.toRow === 7) {
+            board[data.fromRow][data.fromCol] = 5;
+        }
+        movePiece(data.fromRow, data.fromCol, data.toRow, data.toCol);
+    }
+
+    // היריב סיים תור
+    else if (data.type === 'finishTurn') {
+        finishTurn();
+    }
+
+    // היריב יצא באמצע המשחק (המשחק לא נשמר במסד)
+    else if (data.type === 'opponent_left') {
+        if (document.getElementById("startdiv")) return; // המשחק עוד לא התחיל
+        if (!gameOver) showBoardMessage("Opponent left the game");
+    }
+}
+
+// החיבור לשרת נסגר או נכשל
+function handleServerClose() {
+    if (this !== ws) return; // חיבור ישן, מתעלמים
+    if (document.getElementById("startdiv")) {
+        // עדיין במסכי ההתחלה
+        showInStartDiv(`
+            <div style="font-size: 28px; color: var(--danger); font-family: var(--display);">Connection to the server failed or was lost</div>
+            <button class="startbutton" onclick="showAuth()">Try again</button>
+        `);
+    } else if (isOnlineGame && !gameOver) {
+        // באמצע משחק אונליין
+        showBoardMessage("Connection to the server was lost");
+    }
+}
     setTimeout(function () {
         executePath(path, index + 1);
     }, 400);
