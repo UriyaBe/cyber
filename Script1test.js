@@ -304,6 +304,10 @@ function displayBoard() {
 }
 function finishGame(isWhiteWin) {
     const boardElement = document.getElementById('board');
+        // באונליין: מדווחים לשרת מי ניצח (נשמר רק אם שני השחקנים מדווחים אותו דבר)
+    if (isOnlineGame && !gameOver && ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'game_over', winner: isWhiteWin ? 'white' : 'black' }));
+    }
     gameOver = true;
     winsound.play();
     boardElement.classList = ('boardwin');
