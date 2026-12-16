@@ -304,10 +304,6 @@ function displayBoard() {
 }
 function finishGame(isWhiteWin) {
     const boardElement = document.getElementById('board');
-        // באונליין: מדווחים לשרת מי ניצח (נשמר רק אם שני השחקנים מדווחים אותו דבר)
-    if (isOnlineGame && !gameOver && ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: 'game_over', winner: isWhiteWin ? 'white' : 'black' }));
-    }
     gameOver = true;
     winsound.play();
     boardElement.classList = ('boardwin');
@@ -1019,10 +1015,13 @@ function executePath(path, index) {
 
     movePiece(fromRow, fromCol, move.toRow, move.toCol);
 
+    setTimeout(function () {
+        executePath(path, index + 1);
+    }, 400);
+}
 
 
-
-    // ===================== התחברות, הרשמה, אורח וחיבור לשרת =====================
+// ===================== התחברות, הרשמה, אורח וחיבור לשרת =====================
 // הקובץ נטען אחרי Script1test.js ומשתמש במשתנים ובפונקציות שלו (ws, board, displayBoard...).
 // הפונקציות chooseMode ו-startOnlineGame כאן מחליפות את אלה שב-Script1test.js.
 
@@ -1280,8 +1279,4 @@ function handleServerClose() {
         // באמצע משחק אונליין
         showBoardMessage("Connection to the server was lost");
     }
-}
-    setTimeout(function () {
-        executePath(path, index + 1);
-    }, 400);
 }
